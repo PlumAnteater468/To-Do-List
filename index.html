@@ -31,7 +31,7 @@ main{max-width:1450px;margin:-18px auto 48px;padding:0 22px}
 .kpi strong{display:block;font-size:30px;color:var(--navy);margin-top:4px}
 .kpi em{font-style:normal;color:var(--muted);font-size:12px}
 input,select{border:1px solid #ccd8e1;background:white;border-radius:8px;padding:9px 10px;color:var(--ink)}
-.add{display:grid;grid-template-columns:1fr auto auto auto;gap:9px}
+.add{display:grid;grid-template-columns:1fr auto auto auto auto;gap:9px}
 .tabs{display:flex;gap:4px;margin-bottom:12px}
 .tab{background:#e8eef3;color:var(--muted)}.tab.active{background:var(--navy);color:white}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px}
@@ -79,6 +79,10 @@ code{background:#eef2f5;padding:2px 5px;border-radius:4px;word-break:break-all}
 .sec button{background:none;padding:2px 4px;font-size:13px;color:var(--muted)}.sec .x:hover{color:var(--red)}.sec .cal:hover{filter:brightness(.8)}
 .blk.dragging{opacity:.4}.drop-b{box-shadow:0 -3px 0 var(--teal)}.drop-a{box-shadow:0 3px 0 var(--teal)}.cb.over{outline:2px dashed var(--teal);outline-offset:-2px}
 @media(max-width:600px){.toolbar{flex-wrap:wrap}.toolbar input{max-width:none}.bhead,.bcols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rtag{cursor:pointer;font-weight:700;color:var(--blue)}.rtag.due{color:var(--red)}
+.blk.due{outline:2px solid var(--red);outline-offset:-1px}
+.sec .rem:hover{filter:brightness(.8)}
+.dueitem{padding:12px 0;border-top:1px solid var(--line)}.dueitem:first-child{border-top:0}
 </style>
 </head>
 <body>
@@ -89,7 +93,7 @@ code{background:#eef2f5;padding:2px 5px;border-radius:4px;word-break:break-all}
 <section class="kpis" id="stats"></section>
 <div class="card"><h2>Add an item</h2><div class="add">
 <input id="newText" placeholder="Add a new item and press Enter…">
-<select id="newPri"></select><input id="newTag" placeholder="Tag (optional)" size="12" list="tags"><button class="primary" id="addBtn">Add</button>
+<select id="newPri"></select><input id="newTag" placeholder="Tag (optional)" size="12" list="tags"><input type="datetime-local" id="newRem" title="Reminder date and time (optional)" aria-label="Reminder date and time (optional)"><button class="primary" id="addBtn">Add</button>
 </div><datalist id="tags"></datalist></div>
 <div class="card"><h2>Task list</h2>
 <div class="toolbar"><div class="tabs"><button class="tab active" id="tOpen">Current</button><button class="tab" id="tRet">Retired</button></div>
@@ -99,7 +103,7 @@ code{background:#eef2f5;padding:2px 5px;border-radius:4px;word-break:break-all}
 </main>
 <div class="modal" id="modal"><div class="panel">
 <h2>Live OneDrive connection</h2>
-<p>This page reads and writes the <code>Current List Items</code> and <code>Retired List Items</code> worksheets of your to-do workbook through Microsoft Graph. Columns: Date, Priority (M/S/C/W), List Item, Tag.</p>
+<p>This page reads and writes the <code>Current List Items</code> and <code>Retired List Items</code> worksheets of your to-do workbook through Microsoft Graph. Columns: Date, Priority (M/S/C/W), List Item, Tag, Reminder (optional; added automatically in column E).</p>
 <div class="note"><b>One-time setup:</b> you can reuse the app registration from your Food Safety dashboard. In the <a href="https://entra.microsoft.com" target="_blank" rel="noopener">Entra admin center</a>, open it, add this page&rsquo;s URL (shown below) as an additional <b>Single-page application</b> redirect URI, and keep delegated <code>Files.ReadWrite</code>. No client secret is used.</div>
 <ol><li>Host this HTML on an HTTPS website (same place as your other dashboards).</li><li>Add the redirect URI below to the app registration.</li><li>In OneDrive, create a sharing link for the to-do workbook (Share &rarr; Copy link, with edit permission).</li></ol>
 <div class="fields">
@@ -121,6 +125,21 @@ code{background:#eef2f5;padding:2px 5px;border-radius:4px;word-break:break-all}
 <div class="actions" style="margin-top:16px"><button class="primary" id="calGoogle">Google Calendar</button><button class="primary" id="calOutlook">Outlook</button><button class="light" id="calClose">Close</button></div>
 <p style="font-size:12px;margin:12px 0 0">A new tab opens with the event filled in. Check it and click Save there.</p>
 </div></div>
+<div class="modal" id="remModal"><div class="panel" style="max-width:460px">
+<h2>Set reminder</h2>
+<p id="remTitle" style="word-break:break-word"></p>
+<div class="fields">
+<div class="field"><label for="remAt">Remind me on</label><input type="datetime-local" id="remAt"></div>
+<div class="field"><div class="actions"><button class="light" data-q="60">In 1 hour</button><button class="light" data-q="tom">Tomorrow 9:00</button><button class="light" data-q="mon">Next Monday 9:00</button></div></div>
+</div>
+<div class="actions" style="margin-top:16px"><button class="primary" id="remSave">Save reminder</button><button class="light" id="remClear">Clear reminder</button><button class="light" id="remClose">Close</button></div>
+<p style="font-size:12px;margin:12px 0 0">Reminders appear while this dashboard is open in a browser tab: a pop-up here, plus a desktop notification if you allow them. The date and time are saved in the workbook.</p>
+</div></div>
+<div class="modal" id="dueModal"><div class="panel" style="max-width:520px">
+<h2>&#9200; Reminder</h2>
+<div id="dueList"></div>
+<div class="actions" style="margin-top:16px"><button class="light" id="dueClose">Close</button></div>
+</div></div>
 <script>
 const PRI={M:{n:"Must"},S:{n:"Should"},C:{n:"Could"},W:{n:"Won't / Wait"}};
 const ORDER="MSCW",AUTHORITY="https://login.microsoftonline.com/consumers",SCOPE="openid profile offline_access Files.ReadWrite";
@@ -129,9 +148,18 @@ let st={items:[],view:"open",pri:"",n:1},live=false,drive=null,item=null,fname="
 const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,"0");
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function add(t,p,g,d){st.items.unshift({id:st.n++,t:t.trim(),p,g:(g||"").trim(),created:d===undefined?today():d,done:false,retired:""})}
+function add(t,p,g,d,rem){st.items.unshift({id:st.n++,t:t.trim(),p,g:(g||"").trim(),created:d===undefined?today():d,done:false,retired:"",rem:rem||""})}
 const need=()=>live||(alert("Connect to your OneDrive workbook first (Connect & refresh)."),false);
 function setSource(m,ok){$("sourceText").textContent=m;$("statusDot").classList.toggle("live",ok)}
+// ---- Reminders: a date and time per item, saved in workbook column E and checked while this page is open
+const isoLocal=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
+const nowLocal=()=>isoLocal(new Date());
+const rem2serial=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);return m?Math.round((Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])-Date.UTC(1899,11,30))/6e4)/1440:""};
+const cell2rem=v=>{if(typeof v==="number"&&v>25000)return new Date(Date.UTC(1899,11,30)+Math.round(v*1440)*6e4).toISOString().slice(0,16);const m=/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(String(v??"").trim());return m?m[1]+"T"+m[2]:""};
+const fmtRem=s=>{const d=new Date(s);if(isNaN(d))return s;const o={weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"};if(d.getFullYear()!==new Date().getFullYear())o.year="numeric";return d.toLocaleString(undefined,o)};
+const rkey=i=>i.rem+"|"+i.t,needHdr=v=>!String((v[0]||[])[4]??"").trim();
+const okRem=v=>!v||v>nowLocal()||confirm("That date and time has already passed, so you would be reminded straight away. Continue?");
+function askNotify(){if("Notification" in window&&Notification.permission==="default")try{Notification.requestPermission()}catch(e){}}
 // ---- Microsoft sign-in (same method as the Food Safety dashboard: PKCE, personal accounts, Files.ReadWrite)
 const getConfig=()=>{try{return JSON.parse(localStorage.getItem(CFG))||{}}catch{return{}}};
 const redirectUri=()=>location.protocol==="file:"?"":location.origin+location.pathname;
@@ -160,18 +188,19 @@ const sheetUrl=n=>"/drives/"+encodeURIComponent(drive)+"/items/"+encodeURICompon
 const readSheet=async n=>(await graph(sheetUrl(n)+"/usedRange(valuesOnly=true)?$select=values")).values||[];
 const iso2serial=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?Math.round((Date.UTC(+m[1],+m[2]-1,+m[3])-Date.UTC(1899,11,30))/864e5):s};
 const cell2date=v=>{if(typeof v==="number"&&v>25000)return new Date(Date.UTC(1899,11,30)+v*864e5).toISOString().slice(0,10);const s=String(v??"").trim();return /^\d{4}-\d{2}-\d{2}/.test(s)?s.slice(0,10):s};
-const norm=v=>{const r=v.slice(1).map(x=>[0,1,2,3].map(k=>String(x[k]??"")));while(r.length&&r[r.length-1].every(c=>c===""))r.pop();return r};
+const norm=v=>{const r=v.slice(1).map(x=>[0,1,2,3,4].map(k=>k===4?cell2rem(x[k]):String(x[k]??"")));while(r.length&&r[r.length-1].every(c=>c===""))r.pop();return r};
 const rows2items=(v,done)=>v.slice(1).filter(r=>String(r[2]??"").trim()).map(r=>{const d=cell2date(r[0]),p=String(r[1]??"").trim().toUpperCase()[0];
- return{id:st.n++,t:String(r[2]).trim(),p:ORDER.includes(p||"?")?p:"S",g:String(r[3]??"").trim(),created:done?"":d,done,retired:done?d:""}});
+ return{id:st.n++,t:String(r[2]).trim(),p:ORDER.includes(p||"?")?p:"S",g:String(r[3]??"").trim(),created:done?"":d,done,retired:done?d:"",rem:done?"":cell2rem(r[4])}});
 const txt=s=>/^[=+\-@]/.test(s)?"'"+s:s,dOf=i=>i.done?i.retired:i.created;
-const snapOf=a=>a.map(i=>[String(iso2serial(dOf(i))),i.p,i.t,i.g]);
-async function put(name,a,n){const v=a.map(i=>[iso2serial(dOf(i)),i.p,txt(i.t),txt(i.g)]);while(v.length<n)v.push(["","","",""]);if(!v.length)return;
- await graph(sheetUrl(name)+"/range(address='A2:D"+(v.length+1)+"')",{method:"PATCH",body:JSON.stringify({values:v,numberFormat:v.map(()=>["yyyy-mm-dd","General","General","General"])})})}
+const snapOf=a=>a.map(i=>[String(iso2serial(dOf(i))),i.p,i.t,i.g,i.rem||""]);
+async function put(name,a,n,hdr){const v=a.map(i=>[iso2serial(dOf(i)),i.p,txt(i.t),txt(i.g),i.rem?rem2serial(i.rem):""]);while(v.length<n)v.push(["","","","",""]);if(!v.length)return;
+ await graph(sheetUrl(name)+"/range(address='A2:E"+(v.length+1)+"')",{method:"PATCH",body:JSON.stringify({values:v,numberFormat:v.map(()=>["yyyy-mm-dd","General","General","General","yyyy-mm-dd hh:mm"])})});
+ if(hdr)await graph(sheetUrl(name)+"/range(address='E1')",{method:"PATCH",body:JSON.stringify({values:[["Reminder"]]})})}
 async function flush(){
  const [fa,fb]=await Promise.all([readSheet(SHEET_OPEN),readSheet(SHEET_RET)]),na=norm(fa),nb=norm(fb),J=JSON.stringify;
  if(snap&&(J(na)!==J(snap[0])||J(nb)!==J(snap[1]))&&confirm("The workbook has been changed outside this page (probably in Excel) since it was last loaded.\n\nOK = load the latest version (your last change here is discarded)\nCancel = overwrite the workbook with what you see here")){await refreshDashboard();return 1}
  const A=st.items.filter(i=>!i.done),B=st.items.filter(i=>i.done),sa=snapOf(A),sb=snapOf(B);
- await Promise.all([J(sa)!==J(na)?put(SHEET_OPEN,A,na.length):0,J(sb)!==J(nb)?put(SHEET_RET,B,nb.length):0]);snap=[sa,sb]}
+ await Promise.all([J(sa)!==J(na)?put(SHEET_OPEN,A,na.length,needHdr(fa)):0,J(sb)!==J(nb)?put(SHEET_RET,B,nb.length,needHdr(fb)):0]);snap=[sa,sb]}
 function persist(){dirty=true;setSource("Saving…",false);clearTimeout(timer);timer=setTimeout(()=>{timer=null;chain=chain.then(run)},500)}
 async function run(){if(!dirty)return;dirty=false;busy++;
  try{const re=await flush();if(!dirty&&!re)setSource("Live • "+fname+" • saved "+new Date().toLocaleTimeString(),true)}
@@ -186,7 +215,7 @@ async function refreshDashboard(){try{
  item=si.id;fname=si.name;
  const [fa,fb]=await Promise.all([readSheet(SHEET_OPEN),readSheet(SHEET_RET)]);
  st.n=1;st.items=[...rows2items(fa,false),...rows2items(fb,true)];snap=[norm(fa),norm(fb)];dirty=false;live=true;
- render();setSource("Live • "+fname+" • refreshed "+new Date().toLocaleString(),true);$("signOutBtn").hidden=false;
+ render();setSource("Live • "+fname+" • refreshed "+new Date().toLocaleString(),true);$("signOutBtn").hidden=false;checkReminders();
 }catch(e){setSource("Live refresh failed",false);openSetup(e.message)}}
 // ---- Connection setup dialog
 function openSetup(m=""){const c=getConfig();let id=c.clientId;if(!id){try{id=JSON.parse(localStorage.getItem("reviewDashConfig")).clientId}catch{}}
@@ -209,28 +238,30 @@ function render(){
  const vis=(isO?open:ret).filter(i=>(!tf||i.g===tf)&&(!q||(i.t+i.g).toLowerCase().includes(q))),cols=st.pri?[st.pri]:ORDER.split("");
  $("bhead").style.cssText=$("bcols").style.cssText="--n:"+cols.length;
  $("bhead").innerHTML=cols.map(k=>`<div><span><span class="pill p${k}" style="cursor:default">${k}</span> ${PRI[k].n}</span><small>${vis.filter(i=>i.p===k).length} items</small></div>`).join("");
- const blk=i=>{const sub=[i.g,isO?(i.created?"Added "+i.created:""):"Retired "+(i.retired||"—")].filter(Boolean).join(" · ");
-  return `<div class="blk b${i.p} ${isO?"":"ret"}" ${isO?'draggable="true"':""} data-id="${i.id}"><div class="bmain"><div class="btxt" title="Double-click to edit">${esc(i.t)}</div>${sub?`<div class="bsub">${esc(sub)}</div>`:""}</div>`+
-  `<button class="ck" title="${isO?"Retire":"Restore"}">${isO?"✓":"↩"}</button><span class="sec">${isO?'<button class="cal" title="Add to calendar">📅</button>':""}<button class="ed" title="Edit">✎</button><button class="x rm" title="Delete">✕</button></span></div>`};
+ const blk=i=>{const due=isO&&i.rem&&i.rem<=nowLocal(),parts=[i.g,isO?(i.created?"Added "+i.created:""):"Retired "+(i.retired||"—")].filter(Boolean).map(esc);if(isO&&i.rem)parts.push('<span class="rtag'+(due?" due":"")+'" title="Click to change or clear the reminder">⏰ '+esc(fmtRem(i.rem))+(due?" · overdue":"")+'</span>');const sub=parts.join(" · ");
+  return `<div class="blk b${i.p} ${isO?"":"ret"} ${due?"due":""}" ${isO?'draggable="true"':""} data-id="${i.id}"><div class="bmain"><div class="btxt" title="Double-click to edit">${esc(i.t)}</div>${sub?`<div class="bsub">${sub}</div>`:""}</div>`+
+  `<button class="ck" title="${isO?"Retire":"Restore"}">${isO?"✓":"↩"}</button><span class="sec">${isO?'<button class="rem" title="Set reminder">⏰</button><button class="cal" title="Add to calendar">📅</button>':""}<button class="ed" title="Edit">✎</button><button class="x rm" title="Delete">✕</button></span></div>`};
  $("bcols").innerHTML=cols.map(k=>{let a=vis.filter(i=>i.p===k);if(!isO)a=a.slice().reverse();return `<div class="cb" data-p="${k}">`+(a.length?a.map(blk).join(""):`<div class="none">${live?"No items":"Not connected"}</div>`)+"</div>"}).join("");
  $("tOpen").classList.toggle("active",isO);$("tRet").classList.toggle("active",!isO);
- $("legend").textContent="Priority key: "+ORDER.split("").map(k=>k+" = "+PRI[k].n).join(" · ")+". Drag a block to reorder it, or onto another column to change its priority. ✓ retires an item (↩ restores it); hover a block for calendar, edit and delete, or double-click to edit.";
+ $("legend").textContent="Priority key: "+ORDER.split("").map(k=>k+" = "+PRI[k].n).join(" · ")+". Drag a block to reorder it, or onto another column to change its priority. ✓ retires an item (↩ restores it); hover a block for reminder, calendar, edit and delete, or double-click to edit. Reminders pop up while this page is open.";updateDue();
 }
-function doAdd(){if(!need())return;const t=$("newText").value;if(!t.trim())return;add(t,$("newPri").value,$("newTag").value);$("newText").value="";st.view="open";persist();render()}
+function doAdd(){if(!need())return;const t=$("newText").value;if(!t.trim())return;const r=$("newRem").value;if(!okRem(r))return;add(t,$("newPri").value,$("newTag").value,undefined,r);$("newText").value="";$("newRem").value="";if(r)askNotify();st.view="open";persist();render();if(r)checkReminders()}
 $("newPri").innerHTML=ORDER.split("").map(k=>`<option value="${k}">${k} · ${PRI[k].n}</option>`).join("");
 $("addBtn").onclick=doAdd;$("newText").onkeydown=e=>{if(e.key==="Enter")doAdd()};
 $("stats").onclick=e=>{const b=e.target.closest(".stat");if(!b)return;const p=b.dataset.p;st.view=p==="R"?"ret":"open";st.pri=(p==="R"||p===st.pri)?"":p;render()};
 $("tOpen").onclick=()=>{st.view="open";st.pri="";render()};$("tRet").onclick=()=>{st.view="ret";st.pri="";render()};
 $("q").oninput=render;$("tagF").onchange=render;
 const find=e=>{const b=e.target.closest(".blk");return b&&st.items.find(x=>x.id==b.dataset.id)};
+function toggleDone(i){i.done=!i.done;i.retired=i.done?today():"";i.created=i.done?i.created:today();if(i.done)i.rem="";st.items.splice(st.items.indexOf(i),1);st.items.push(i)}
 function edit(i){const v=prompt("Edit item:",i.t);if(v&&v.trim()){i.t=v.trim();persist();render()}}
 $("board").onclick=e=>{const i=find(e);if(!i||!need())return;
- if(e.target.closest(".ck")){i.done=!i.done;i.retired=i.done?today():"";i.created=i.done?i.created:today();st.items.splice(st.items.indexOf(i),1);st.items.push(i)}
+ if(e.target.closest(".ck")){toggleDone(i)}
+ else if(e.target.closest(".rem,.rtag")){openRem(i);return}
  else if(e.target.closest(".cal")){openCal(i);return}
  else if(e.target.closest(".ed")){edit(i);return}
  else if(e.target.closest(".rm")){if(!confirm("Delete this item permanently?"))return;st.items=st.items.filter(x=>x!==i)}
  else return;persist();render()};
-$("board").ondblclick=e=>{if(e.target.closest("button")||!need())return;const i=find(e);if(i)edit(i)};
+$("board").ondblclick=e=>{if(e.target.closest("button,.rtag")||!need())return;const i=find(e);if(i)edit(i)};
 let drag=null;
 const clr=()=>document.querySelectorAll(".drop-b,.drop-a,.over,.dragging").forEach(x=>x.classList.remove("drop-b","drop-a","over","dragging"));
 $("board").ondragstart=e=>{const b=e.target.closest&&e.target.closest(".blk");if(!b||st.view!=="open"||!live)return;drag=+b.dataset.id;b.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(drag))};
@@ -260,26 +291,54 @@ function outlookUrl(i,w){  // personal Outlook.com; for a work/school account ch
  return "https://outlook.office.com/calendar/0/deeplink/compose?"+new URLSearchParams({path:"/calendar/action/compose",rru:"addevent",subject:i.t,body:calNotes(i),
   startdt:w.all?isoD(w.s):isoT(w.s),enddt:w.all?isoD(w.e):isoT(w.e),allday:w.all?"true":"false"})}
 //#endcal
-function openCal(i){calItem=i;$("calTitle").textContent=i.t;$("calDate").value=today();$("calAll").checked=true;$("calTimeRow").hidden=true;$("calTime").value="09:00";$("calDur").value="30";$("calModal").classList.add("open")}
+function openCal(i){calItem=i;const r=i.rem;$("calTitle").textContent=i.t;$("calDate").value=r?r.slice(0,10):today();$("calAll").checked=!r;$("calTimeRow").hidden=!r;$("calTime").value=r?r.slice(11,16):"09:00";$("calDur").value="30";$("calModal").classList.add("open")}
 $("calAll").onchange=()=>{$("calTimeRow").hidden=$("calAll").checked};
 $("calClose").onclick=()=>$("calModal").classList.remove("open");
 $("calGoogle").onclick=()=>{const w=calWhen();if(w)window.open(googleUrl(calItem,w),"_blank","noopener")};
 $("calOutlook").onclick=()=>{const w=calWhen();if(w)window.open(outlookUrl(calItem,w),"_blank","noopener")};
-const line=i=>{const a=[];if(i.g)a.push("Tag: "+i.g.replace(/[;()]/g," "));const d=i.done?i.retired:i.created;if(d)a.push((i.done?"Retired: ":"Created: ")+d);return "["+i.p+"] "+i.t.replace(/\s+/g," ")+(a.length?" ("+a.join("; ")+")":"")};
+const line=i=>{const a=[];if(i.g)a.push("Tag: "+i.g.replace(/[;()]/g," "));const d=i.done?i.retired:i.created;if(d)a.push((i.done?"Retired: ":"Created: ")+d);if(!i.done&&i.rem)a.push("Remind: "+i.rem.replace("T"," "));return "["+i.p+"] "+i.t.replace(/\s+/g," ")+(a.length?" ("+a.join("; ")+")":"")};
 function fromTxt(s){let sec="open",n=1;const out=[];
  s.split(/\r?\n/).forEach(raw=>{let l=raw.trim();if(!l||l[0]==="#")return;
   const h=l.match(/^=+\s*(current|open|retired|done)\b/i);if(h){sec=/^(retired|done)/i.test(h[1])?"ret":"open";return}
   if(l[0]==="=")return;l=l.replace(/^[-*\u2022]\s+/,"");
   const pm=l.match(/^\[([MSCWmscw])\]\s*(.*)$/);let p="S",r=l;if(pm){p=pm[1].toUpperCase();r=pm[2]}
-  let g="",d="";const m=r.match(/\s*\(((?:Tag|Created|Retired)\s*:[^()]*)\)\s*$/i);
-  if(m){r=r.slice(0,m.index).trim();m[1].split(";").forEach(x=>{const k=x.match(/^\s*(tag|created|retired)\s*:\s*(.*?)\s*$/i);if(!k)return;if(k[1].toLowerCase()==="tag")g=k[2];else if(/^\d{4}-\d{2}-\d{2}$/.test(k[2]))d=k[2]})}
-  if(!r)return;const ret=sec==="ret";out.push({id:n++,t:r,p,g,created:ret?"":d,done:ret,retired:ret?d:""})});
+  let g="",d="",rem="";const m=r.match(/\s*\(((?:Tag|Created|Retired|Remind)\s*:[^()]*)\)\s*$/i);
+  if(m){r=r.slice(0,m.index).trim();m[1].split(";").forEach(x=>{const k=x.match(/^\s*(tag|created|retired|remind)\s*:\s*(.*?)\s*$/i);if(!k)return;const w=k[1].toLowerCase();if(w==="tag")g=k[2];else if(w==="remind"){const rm=/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})$/.exec(k[2]);if(rm)rem=rm[1]+"T"+rm[2]}else if(/^\d{4}-\d{2}-\d{2}$/.test(k[2]))d=k[2]})}
+  if(!r)return;const ret=sec==="ret";out.push({id:n++,t:r,p,g,created:ret?"":d,done:ret,retired:ret?d:"",rem:ret?"":rem})});
  return out}
-$("exp").onclick=()=>{const txt=["# To-Do List - exported "+today(),"# One item per line:  [M] Item text (Tag: name; Created: YYYY-MM-DD)","# Priorities: M = Must, S = Should, C = Could, W = Won't / Wait. Tag and date are optional.","# Lines starting with # are ignored. You can edit this file and import it back.","","== CURRENT ==",...st.items.filter(i=>!i.done).map(line),"","== RETIRED ==",...st.items.filter(i=>i.done).map(line),""].join("\r\n");
+$("exp").onclick=()=>{const txt=["# To-Do List - exported "+today(),"# One item per line:  [M] Item text (Tag: name; Created: YYYY-MM-DD; Remind: YYYY-MM-DD HH:MM)","# Priorities: M = Must, S = Should, C = Could, W = Won't / Wait. Tag and date are optional.","# Lines starting with # are ignored. You can edit this file and import it back.","","== CURRENT ==",...st.items.filter(i=>!i.done).map(line),"","== RETIRED ==",...st.items.filter(i=>i.done).map(line),""].join("\r\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain"}));a.download="todo-list-"+today()+".txt";a.click()};
 $("imp").onclick=()=>$("file").click();
 $("file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f||!need())return;f.text().then(x=>{const items=fromTxt(x);if(!items.length)return alert("Couldn't find any list items in that file.");const o=items.filter(i=>!i.done).length;
  if(confirm("Replace the list in your workbook with "+o+" current and "+(items.length-o)+" retired items from this file?")){st.items=items;st.n=items.length+1;persist();render()}})};
+//#rem
+let remItem=null;const fired=new Set();
+const dueItems=()=>{const n=nowLocal();return st.items.filter(i=>!i.done&&i.rem&&i.rem<=n)};
+function closeRem(){$("remModal").classList.remove("open");remItem=null}
+function openRem(i){remItem=i;$("remTitle").textContent=i.t;$("remAt").value=i.rem||"";$("remClear").hidden=!i.rem;$("remModal").classList.add("open")}
+$("remModal").onclick=e=>{const q=e.target.dataset&&e.target.dataset.q;if(!q)return;const d=new Date();
+ if(q==="60")d.setTime(d.getTime()+36e5);
+ else{d.setHours(9,0,0,0);d.setDate(d.getDate()+(q==="tom"?1:(((8-d.getDay())%7)||7)))}
+ $("remAt").value=isoLocal(d)};
+$("remSave").onclick=()=>{const v=$("remAt").value;if(!v||!remItem){alert("Choose a date and time first.");return}if(!okRem(v))return;remItem.rem=v;closeRem();askNotify();persist();render();checkReminders()};
+$("remClear").onclick=()=>{if(!remItem)return;remItem.rem="";closeRem();persist();render()};
+$("remClose").onclick=closeRem;
+function renderDue(){const due=dueItems().sort((a,b)=>a.rem<b.rem?-1:a.rem>b.rem?1:0);
+ if(!due.length){$("dueModal").classList.remove("open");return}
+ $("dueList").innerHTML=due.map(i=>`<div class="dueitem" data-id="${i.id}"><div class="btxt">${esc(i.t)}</div><div class="bsub">${esc(["Priority "+i.p+" · "+PRI[i.p].n,i.g,"Due "+fmtRem(i.rem)].filter(Boolean).join(" · "))}</div><div class="actions" style="margin-top:8px"><button class="primary" data-a="done">Done</button><button class="light" data-a="s10">Snooze 10 min</button><button class="light" data-a="s60">Snooze 1 hour</button><button class="light" data-a="dis">Dismiss</button></div></div>`).join("")}
+function updateDue(){document.title=(dueItems().length?"⏰ ("+dueItems().length+") ":"")+"To-Do Dashboard";if($("dueModal").classList.contains("open"))renderDue()}
+function showDue(){if(!dueItems().length)return;renderDue();$("dueModal").classList.add("open")}
+$("dueClose").onclick=()=>$("dueModal").classList.remove("open");
+$("dueList").onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;const w=b.closest(".dueitem"),i=st.items.find(x=>x.id==w.dataset.id);if(!i||!need())return;const a=b.dataset.a;
+ if(a==="done")toggleDone(i);else if(a==="dis")i.rem="";else i.rem=isoLocal(new Date(Date.now()+(a==="s10"?10:60)*60000));
+ persist();render()};
+function notify(i){if(!("Notification" in window)||Notification.permission!=="granted")return;
+ try{const n=new Notification("Reminder: "+i.t,{body:"Priority "+i.p+" - "+PRI[i.p].n+(i.g?" · "+i.g:"")+"\nDue "+fmtRem(i.rem),tag:rkey(i),requireInteraction:true});n.onclick=()=>{window.focus();n.close()}}catch(e){}}
+function checkReminders(){if(!live)return;const fresh=dueItems().filter(i=>!fired.has(rkey(i)));if(!fresh.length)return;
+ fresh.forEach(i=>{fired.add(rkey(i));notify(i)});render();showDue()}
+setInterval(checkReminders,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkReminders()});
+//#endrem
 $("today").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});
 (async()=>{render();try{if(await redeemCode())await refreshDashboard();else if(rawTok())await refreshDashboard();else if(!getConfig().clientId)setTimeout(()=>openSetup(),350)}catch(e){openSetup(e.message)}})();
 </script>
