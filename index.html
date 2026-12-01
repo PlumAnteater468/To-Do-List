@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>To-Do Dashboard</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <style>
 :root{--navy:#112b45;--blue:#1f6f8b;--teal:#22a699;--gold:#f2b84b;--red:#d95d59;--ink:#182431;--muted:#667788;--line:#dce5ec;--paper:#f4f7fa}
 *{box-sizing:border-box}
@@ -83,10 +84,12 @@ code{background:#eef2f5;padding:2px 5px;border-radius:4px;word-break:break-all}
 .blk.due{outline:2px solid var(--red);outline-offset:-1px}
 .sec .rem:hover{filter:brightness(.8)}
 .dueitem{padding:12px 0;border-top:1px solid var(--line)}.dueitem:first-child{border-top:0}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{height:clamp(56px,6vw,80px);width:auto;border-radius:8px}
 </style>
 </head>
 <body>
-<header><div class="top"><div><h1>Ryan's To-Do Dashboard</h1><p>Non-routine items as they come up &middot; <span id="today"></span></p></div>
+<header><div class="top"><div class="brand"><img class="logo" src="favicon.png" alt="Logo"><div><h1>Ryan's To-Do Dashboard</h1><p>Non-routine items as they come up &middot; <span id="today"></span></p></div></div>
 <div class="actions"><button class="ghost" id="exp" title="Download a plain-text copy of your list">Export</button><button class="ghost" id="imp" title="Replace the workbook list with a plain-text file">Import</button><input type="file" id="file" accept=".txt" hidden><button class="ghost" id="setupBtn">Connection setup</button><button class="primary" id="refreshBtn">Connect &amp; refresh</button></div></div></header>
 <main>
 <div class="statusbar"><span class="dot" id="statusDot"></span><span id="sourceText">Not connected. Use &ldquo;Connect &amp; refresh&rdquo; to load your list from OneDrive.</span><button class="light" id="signOutBtn" hidden>Sign out</button></div>
